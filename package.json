@@ -1,0 +1,49 @@
+{
+  "name": "relay-helpdesk",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0",
+    "worker": "tsx src/workers/channels.ts",
+    "live": "tsx src/live-server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "benchmark": "tsx scripts/benchmark.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.900.0",
+    "bcryptjs": "^3.0.2",
+    "bullmq": "^5.60.0",
+    "drizzle-orm": "^0.45.0",
+    "ioredis": "^5.8.0",
+    "lucide-react": "0.546.0",
+    "mailparser": "^3.7.4",
+    "next": "^15.5.20",
+    "next-auth": "5.0.0-beta.30",
+    "nodemailer": "^7.0.12",
+    "postgres": "^3.4.7",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "smtp-server": "^3.15.0",
+    "stripe": "^18.5.0",
+    "tsx": "^4.20.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/mailparser": "^3.4.6",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^7.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/smtp-server": "^3.5.12",
+    "@types/ws": "^8.18.1",
+    "typescript": "~5.9.3"
+  }
+}

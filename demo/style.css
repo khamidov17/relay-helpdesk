@@ -1,0 +1,130 @@
+body {
+  margin: 0;
+  font-family: Inter, Arial, sans-serif;
+  color: #25283a;
+}
+button {
+  cursor: pointer;
+}
+.demo-bar {
+  box-sizing: border-box;
+  min-height: 38px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 16px;
+  background: #eeeafa;
+  color: #423671;
+  font-size: 12px;
+}
+.demo-bar span {
+  flex: 1;
+}
+.demo-bar button,
+.demo-dialog button {
+  background: white;
+  border: 1px solid #c4b9dc;
+  color: #463779;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.demo-bar + .ri-shell {
+  height: calc(100dvh - 38px);
+}
+.demo-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #eeedf6;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+.demo-login section,
+.demo-dialog {
+  box-sizing: border-box;
+  background: white;
+  max-width: 430px;
+  border: 1px solid #d7d4e2;
+  border-radius: 16px;
+  padding: 30px;
+  color: #27263b;
+}
+.demo-logo {
+  font-size: 26px;
+  font-weight: 750;
+  color: #544394;
+}
+.demo-login h1,
+.demo-dialog h2 {
+  letter-spacing: -0.045em;
+}
+.demo-login p,
+.demo-dialog p,
+.demo-dialog li {
+  line-height: 1.6;
+  font-size: 14px;
+}
+.demo-login aside {
+  border-left: 3px solid #a894d5;
+  background: #f7f5fb;
+  padding: 10px 14px;
+  margin: 18px 0;
+}
+.demo-login aside p {
+  margin: 4px 0;
+}
+.demo-login section > button {
+  width: 100%;
+  background: #51439b;
+  color: white;
+  border: 0;
+  border-radius: 7px;
+  padding: 12px;
+  font:
+    600 14px Inter,
+    Arial,
+    sans-serif;
+}
+.demo-dialog {
+  position: fixed;
+  z-index: 12;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  box-shadow: 0 0 0 100vmax #15132470;
+  width: calc(100vw - 32px);
+  max-height: 80dvh;
+  overflow: auto;
+}
+.demo-dialog h2 {
+  margin: 0;
+}
+.demo-dialog small {
+  display: block;
+  color: #6a687b;
+}
+.demo-dialog button {
+  margin-right: 8px;
+}
+.demo-toast {
+  position: fixed;
+  z-index: 11;
+  top: 45px;
+  right: 18px;
+  background: #302a49;
+  color: white;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+@media (max-width: 620px) {
+  .demo-bar {
+    gap: 5px;
+    font-size: 10px;
+    padding-inline: 7px;
+  }
+  .demo-bar span {
+    font-size: 9px;
+  }
+}

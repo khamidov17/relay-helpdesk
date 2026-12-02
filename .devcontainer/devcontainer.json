@@ -1,0 +1,10 @@
+{
+  "name": "Relay Helpdesk",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "forwardPorts": [3000],
+  "portsAttributes": {"3000": {"label": "Relay inbox", "onAutoForward": "notify"}},
+  "postStartCommand": "sh scripts/setup.sh"
+}

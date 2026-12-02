@@ -1,0 +1,8 @@
+:3000 {
+  handle /live {
+    reverse_proxy live:3001
+  }
+  handle {
+    reverse_proxy web:3000
+  }
+}

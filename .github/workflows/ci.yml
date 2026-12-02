@@ -1,0 +1,22 @@
+name: Import verified Relay source
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ci.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import the published MIT release
+        run: |
+          test ! -e package.json
+          curl --fail --silent --show-error --location https://relay-helpdesk-demo.vercel.app/Relay-Helpdesk-Source.zip -o /tmp/relay.zip
+          echo '63c56930ed2cbf9ce59d4963baba7bb2ed1afc628d1f3bab800ee3d70aa8535b  /tmp/relay.zip' | sha256sum -c -
+          unzip -oq /tmp/relay.zip -x '.github/workflows/*'
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='github-actions[bot]@users.noreply.github.com' commit -m 'Publish Relay Helpdesk source, tests and portable deployment'
+          git push origin HEAD:main
