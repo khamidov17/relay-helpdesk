@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm'
 import {
   pgTable,
   pgEnum,
@@ -9,19 +9,19 @@ import {
   jsonb,
   primaryKey,
   customType,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/pg-core'
 
-const pk = () => uuid('id').defaultRandom().primaryKey();
-const date = (name: string) => timestamp(name, { withTimezone: true });
-const created = () => date('created_at').defaultNow().notNull();
-const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
-export const memberRole = pgEnum('member_role', ['owner', 'agent', 'viewer']);
-export const planName = pgEnum('plan_name', ['free', 'pro']);
-export const ticketChannel = pgEnum('ticket_channel', ['email', 'chat']);
-export const ticketStatus = pgEnum('ticket_status', ['open', 'pending', 'closed']);
-export const urgencyLevel = pgEnum('urgency_level', ['low', 'normal', 'high', 'urgent']);
-export const authorType = pgEnum('author_type', ['customer', 'agent']);
-export const jobKind = pgEnum('job_kind', ['triage', 'deliver']);
+const pk = () => uuid('id').defaultRandom().primaryKey()
+const date = (name: string) => timestamp(name, { withTimezone: true })
+const created = () => date('created_at').defaultNow().notNull()
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' })
+export const memberRole = pgEnum('member_role', ['owner', 'agent', 'viewer'])
+export const planName = pgEnum('plan_name', ['free', 'pro'])
+export const ticketChannel = pgEnum('ticket_channel', ['email', 'chat'])
+export const ticketStatus = pgEnum('ticket_status', ['open', 'pending', 'closed'])
+export const urgencyLevel = pgEnum('urgency_level', ['low', 'normal', 'high', 'urgent'])
+export const authorType = pgEnum('author_type', ['customer', 'agent'])
+export const jobKind = pgEnum('job_kind', ['triage', 'deliver'])
 
 export const users = pgTable('users', {
   id: pk(),
@@ -29,7 +29,7 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   passwordHash: text('password_hash').notNull(),
   createdAt: created(),
-});
+})
 export const organizations = pgTable('organizations', {
   id: pk(),
   name: text('name').notNull(),
@@ -39,11 +39,11 @@ export const organizations = pgTable('organizations', {
   stripeCustomerId: text('stripe_customer_id').unique(),
   stripeSubscriptionId: text('stripe_subscription_id').unique(),
   createdAt: created(),
-});
+})
 const orgRef = () =>
   uuid('org_id')
     .notNull()
-    .references(() => organizations.id, { onDelete: 'cascade' });
+    .references(() => organizations.id, { onDelete: 'cascade' })
 export const memberships = pgTable(
   'memberships',
   {
@@ -55,7 +55,7 @@ export const memberships = pgTable(
     createdAt: created(),
   },
   (table) => [primaryKey({ columns: [table.orgId, table.userId] })],
-);
+)
 export const invitations = pgTable('invitations', {
   id: pk(),
   orgId: orgRef(),
@@ -65,7 +65,7 @@ export const invitations = pgTable('invitations', {
   expiresAt: date('expires_at').notNull(),
   acceptedAt: date('accepted_at'),
   createdAt: created(),
-});
+})
 export const tickets = pgTable('tickets', {
   id: pk(),
   orgId: orgRef(),
@@ -84,7 +84,7 @@ export const tickets = pgTable('tickets', {
   searchVector: tsvector('search_vector').generatedAlwaysAs(
     sql`to_tsvector('simple', subject || ' ' || customer_name || ' ' || customer_email)`,
   ),
-});
+})
 export const messages = pgTable('messages', {
   id: pk(),
   orgId: uuid('org_id').notNull(),
@@ -95,7 +95,7 @@ export const messages = pgTable('messages', {
   body: text('body').notNull(),
   externalId: text('external_id'),
   createdAt: created(),
-});
+})
 export const attachments = pgTable('attachments', {
   id: pk(),
   orgId: uuid('org_id').notNull(),
@@ -104,7 +104,7 @@ export const attachments = pgTable('attachments', {
   filename: text('filename').notNull(),
   contentType: text('content_type').notNull(),
   size: integer('size').notNull(),
-});
+})
 export const auditLogs = pgTable('audit_logs', {
   id: pk(),
   orgId: orgRef(),
@@ -113,11 +113,11 @@ export const auditLogs = pgTable('audit_logs', {
   targetId: uuid('target_id'),
   details: jsonb('details').notNull().default({}),
   createdAt: created(),
-});
+})
 export const stripeEvents = pgTable('stripe_events', {
   eventId: text('event_id').primaryKey(),
   processedAt: date('processed_at').defaultNow().notNull(),
-});
+})
 export const channelJobs = pgTable('channel_jobs', {
   id: pk(),
   orgId: uuid('org_id').notNull(),
@@ -126,11 +126,11 @@ export const channelJobs = pgTable('channel_jobs', {
   kind: jobKind('kind').notNull(),
   createdAt: created(),
   finishedAt: date('finished_at'),
-});
+})
 export const widgetSessions = pgTable('widget_sessions', {
   id: pk(),
   orgId: uuid('org_id').notNull(),
   ticketId: uuid('ticket_id').notNull(),
   tokenHash: text('token_hash').unique().notNull(),
   createdAt: created(),
-});
+})

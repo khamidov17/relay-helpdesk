@@ -60,30 +60,30 @@ flowchart TD
 
 ## Decisions
 
-| Choice | Reason |
-| --- | --- |
-| Auth.js with database-backed memberships | Each request resolves the user's current role in the selected workspace. A role change takes effect without issuing a new account. |
-| PostgreSQL and Drizzle | Composite foreign keys bind related rows to a company. Transactional writes keep messages, audit events and pending work consistent. Org-scoped queries restrict reads. |
-| Indexed keyset pagination | A cursor contains the full update timestamp and ticket ID. Matching indexes let deep pages resume from that position. A full-text index supports keyword search and a separate index supports exact customer email. |
-| BullMQ and a PostgreSQL outbox | Sending email and requesting model output can be retried away from the web request. SMTP delivery is at least once. A crash after the mail provider accepts a message can cause a duplicate delivery. |
-| Redis pub/sub and WebSockets | A live client receives a short-lived token for its workspace. Events prompt scoped HTTP refetches. The database remains the source of truth after a disconnect. |
-| S3-compatible storage | Attachment bytes stay out of ticket rows. Authorized downloads stream through the application. Compose uses MinIO. |
-| Optional model integration | With an OpenAI key, the worker sends ticket text to the configured model and validates its response. Without a key the demo uses deterministic categories, language detection and reply templates. The agent chooses what to send. |
-| Stripe test mode | A verified subscription webhook reconciles the organization's entitlement. Ticket creation and seat reservation check limits inside transactions under an organization lock. |
+| Choice                                   | Reason                                                                                                                                                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Auth.js with database-backed memberships | Each request resolves the user's current role in the selected workspace. A role change takes effect without issuing a new account.                                                                                                 |
+| PostgreSQL and Drizzle                   | Composite foreign keys bind related rows to a company. Transactional writes keep messages, audit events and pending work consistent. Org-scoped queries restrict reads.                                                            |
+| Indexed keyset pagination                | A cursor contains the full update timestamp and ticket ID. Matching indexes let deep pages resume from that position. A full-text index supports keyword search and a separate index supports exact customer email.                |
+| BullMQ and a PostgreSQL outbox           | Sending email and requesting model output can be retried away from the web request. SMTP delivery is at least once. A crash after the mail provider accepts a message can cause a duplicate delivery.                              |
+| Redis pub/sub and WebSockets             | A live client receives a short-lived token for its workspace. Events prompt scoped HTTP refetches. The database remains the source of truth after a disconnect.                                                                    |
+| S3-compatible storage                    | Attachment bytes stay out of ticket rows. Authorized downloads stream through the application. Compose uses MinIO.                                                                                                                 |
+| Optional model integration               | With an OpenAI key, the worker sends ticket text to the configured model and validates its response. Without a key the demo uses deterministic categories, language detection and reply templates. The agent chooses what to send. |
+| Stripe test mode                         | A verified subscription webhook reconciles the organization's entitlement. Ticket creation and seat reservation check limits inside transactions under an organization lock.                                                       |
 
 ## Configuration and hosting
 
 Use one Compose host or deploy the same image as three processes. The web process runs `npm start`, the worker runs `npm run worker` and the live service runs `npm run live`. Run `npm run db:migrate` once before starting them. Supply the same database URL, Redis URL and authentication secret to services using them.
 
-| Setting | Purpose |
-| --- | --- |
-| `APP_URL`, `AUTH_URL` | Set both to the canonical external origin, including https on a public host. |
-| `AUTH_SECRET` | Shared secret used by web and worker processes. Generate it separately per installation. |
-| `DATABASE_URL`, `REDIS_URL` | Connection strings for split deployments. Compose provides these internally. |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Private S3-compatible bucket and application credentials. |
-| `INBOUND_EMAIL_DOMAIN`, `SMTP_URL`, `MAIL_FROM` | Set your receiving domain, outbound SMTP relay and verified sender. |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | Enable model-backed categorization, urgency, language and draft generation. |
-| `DEMO_LOGIN_ENABLED` | Set to false on a real installation. Initialize real installations with migrations alone and omit the demo seed. |
+| Setting                                                                             | Purpose                                                                                                          |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`, `AUTH_URL`                                                               | Set both to the canonical external origin, including https on a public host.                                     |
+| `AUTH_SECRET`                                                                       | Shared secret used by web and worker processes. Generate it separately per installation.                         |
+| `DATABASE_URL`, `REDIS_URL`                                                         | Connection strings for split deployments. Compose provides these internally.                                     |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Private S3-compatible bucket and application credentials.                                                        |
+| `INBOUND_EMAIL_DOMAIN`, `SMTP_URL`, `MAIL_FROM`                                     | Set your receiving domain, outbound SMTP relay and verified sender.                                              |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`                                                    | Enable model-backed categorization, urgency, language and draft generation.                                      |
+| `DEMO_LOGIN_ENABLED`                                                                | Set to false on a real installation. Initialize real installations with migrations alone and omit the demo seed. |
 
 **Single VM.** Use persistent volumes for PostgreSQL, Redis and object storage. Terminate public HTTPS at a reverse proxy forwarding to `127.0.0.1:3000`, including WebSocket upgrades on `/live`. Deliver incoming email from your inbound mail gateway to the private SMTP listener on port 2525. Default Compose bindings keep the database, objects, SMTP listener and Mailpit off public interfaces.
 
@@ -118,11 +118,11 @@ The PR workflow builds the app, starts Compose, exercises Chromium flows, and re
 
 A warm-cache run on PostgreSQL 17.5 via PGlite seeded **100,000 tickets and 100,000 messages** and repeated the seed without duplicating rows. The following figures are database execution times for that single run. Native PostgreSQL plans can be collected with the benchmark above.
 
-| Operation | Database time |
-| --- | ---: |
-| First inbox page, 30 tickets | 0.355 ms |
-| Page after row 75,001, 30 tickets | 0.141 ms |
-| Exact customer email, one match | 0.041 ms |
-| Common keyword, 30 results | 0.149 ms |
+| Operation                         | Database time |
+| --------------------------------- | ------------: |
+| First inbox page, 30 tickets      |      0.355 ms |
+| Page after row 75,001, 30 tickets |      0.141 ms |
+| Exact customer email, one match   |      0.041 ms |
+| Common keyword, 30 results        |      0.149 ms |
 
 See [the recorded query plans](scripts/benchmark-sample.txt).

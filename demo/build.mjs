@@ -1,9 +1,9 @@
-import { build } from 'esbuild';
-import { mkdir, copyFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-const directory = fileURLToPath(new URL('./', import.meta.url));
-const file = (name) => fileURLToPath(new URL(name, import.meta.url));
-await mkdir(file('./dist/'), { recursive: true });
+import { build } from 'esbuild'
+import { mkdir, copyFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+const directory = fileURLToPath(new URL('./', import.meta.url))
+const file = (name) => fileURLToPath(new URL(name, import.meta.url))
+await mkdir(file('./dist/'), { recursive: true })
 await build({
   absWorkingDir: directory,
   entryPoints: ['main.tsx'],
@@ -17,5 +17,5 @@ await build({
   legalComments: 'eof',
   alias: { '@/lib/live/client': file('./live.ts') },
   define: { 'process.env.NODE_ENV': '"production"' },
-});
-await copyFile(file('./index.html'), file('./dist/index.html'));
+})
+await copyFile(file('./index.html'), file('./dist/index.html'))

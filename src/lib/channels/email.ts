@@ -73,16 +73,14 @@ export async function receiveEmail(address: string, raw: Buffer) {
           ContentType: file.contentType,
         }),
       )
-      await tx
-        .insert(attachments)
-        .values({
-          orgId,
-          messageId: message.id,
-          objectKey,
-          filename: (file.filename || 'attachment').replace(/[\r\n]/g, '').slice(0, 200),
-          contentType: file.contentType,
-          size: file.size,
-        })
+      await tx.insert(attachments).values({
+        orgId,
+        messageId: message.id,
+        objectKey,
+        filename: (file.filename || 'attachment').replace(/[\r\n]/g, '').slice(0, 200),
+        contentType: file.contentType,
+        size: file.size,
+      })
     }
     return ticket.id
   })

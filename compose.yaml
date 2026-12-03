@@ -6,7 +6,7 @@ x-runtime: &runtime
   environment: &env
     DATABASE_URL: postgresql://relay:${POSTGRES_PASSWORD:?run scripts/setup.sh}@postgres:5432/relay
     REDIS_URL: redis://redis:6379
-    AUTH_TRUST_HOST: "true"
+    AUTH_TRUST_HOST: 'true'
     WS_PORT: 3001
     INBOUND_SMTP_PORT: 2525
     S3_ENDPOINT: http://objects:8333
@@ -15,9 +15,9 @@ x-runtime: &runtime
     S3_ACCESS_KEY_ID: relay
   restart: unless-stopped
   depends_on:
-    migrate: {condition: service_completed_successfully}
-    redis: {condition: service_healthy}
-    objects: {condition: service_started}
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+    objects: { condition: service_started }
 services:
   postgres:
     image: postgres:16-alpine
@@ -25,19 +25,19 @@ services:
       POSTGRES_DB: relay
       POSTGRES_USER: relay
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup.sh}
-    volumes: ["db:/var/lib/postgresql/data"]
+    volumes: ['db:/var/lib/postgresql/data']
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U relay -d relay"]
+      test: ['CMD-SHELL', 'pg_isready -U relay -d relay']
       interval: 3s
       timeout: 3s
       retries: 30
     restart: unless-stopped
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
-    volumes: ["cache:/data"]
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes: ['cache:/data']
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 3s
       timeout: 3s
       retries: 30
@@ -49,42 +49,48 @@ services:
       AWS_ACCESS_KEY_ID: relay
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?run scripts/setup.sh}
       S3_BUCKET: relay-attachments
-    volumes: ["objects:/data"]
+    volumes: ['objects:/data']
     restart: unless-stopped
   mailpit:
     image: axllent/mailpit:v1.24
-    ports: ["127.0.0.1:8025:8025"]
+    ports: ['127.0.0.1:8025:8025']
     restart: unless-stopped
   migrate:
     image: relay-helpdesk:local
     build: .
     environment: *env
     depends_on:
-      postgres: {condition: service_healthy}
-    command: ["npm", "run", "db:migrate"]
+      postgres: { condition: service_healthy }
+    command: ['npm', 'run', 'db:migrate']
   web:
     <<: *runtime
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 5s
       timeout: 4s
       retries: 40
   gateway:
     image: caddy:2-alpine
-    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro"]
-    ports: ["127.0.0.1:3000:3000"]
+    volumes: ['./deploy/Caddyfile:/etc/caddy/Caddyfile:ro']
+    ports: ['127.0.0.1:3000:3000']
     depends_on:
-      web: {condition: service_healthy}
-      live: {condition: service_started}
+      web: { condition: service_healthy }
+      live: { condition: service_started }
     restart: unless-stopped
   worker:
     <<: *runtime
-    command: ["npm", "run", "worker"]
-    ports: ["127.0.0.1:2525:2525"]
+    command: ['npm', 'run', 'worker']
+    ports: ['127.0.0.1:2525:2525']
   live:
     <<: *runtime
-    command: ["npm", "run", "live"]
-    ports: ["127.0.0.1:3001:3001"]
+    command: ['npm', 'run', 'live']
+    ports: ['127.0.0.1:3001:3001']
 volumes:
   db:
   objects:

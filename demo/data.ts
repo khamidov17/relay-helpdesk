@@ -1,4 +1,4 @@
-export const actor = { orgId: 'demo-studio', userId: 'demo-sam', role: 'owner' as const };
+export const actor = { orgId: 'demo-studio', userId: 'demo-sam', role: 'owner' as const }
 export const team = {
   orgName: 'Northstar Studio',
   members: [
@@ -6,30 +6,30 @@ export const team = {
     { id: 'demo-leah', name: 'Leah Chen', role: 'agent' as const },
     { id: 'demo-miles', name: 'Miles Ford', role: 'viewer' as const },
   ],
-};
+}
 export type DemoMessage = {
-  id: string;
-  authorType: 'customer' | 'agent';
-  authorName: string;
-  body: string;
-  createdAt: string;
-  files: { id: string; messageId: string; filename: string }[];
-};
+  id: string
+  authorType: 'customer' | 'agent'
+  authorName: string
+  body: string
+  createdAt: string
+  files: { id: string; messageId: string; filename: string }[]
+}
 export type DemoTicket = {
-  id: string;
-  subject: string;
-  customerName: string;
-  customerEmail: string;
-  channel: 'email' | 'chat';
-  status: 'open' | 'pending' | 'closed';
-  assigneeId: string | null;
-  category: string;
-  urgency: 'high' | 'normal' | 'urgent' | 'low';
-  language: string;
-  draft: string | null;
-  updatedAt: string;
-  thread: DemoMessage[];
-};
+  id: string
+  subject: string
+  customerName: string
+  customerEmail: string
+  channel: 'email' | 'chat'
+  status: 'open' | 'pending' | 'closed'
+  assigneeId: string | null
+  category: string
+  urgency: 'high' | 'normal' | 'urgent' | 'low'
+  language: string
+  draft: string | null
+  updatedAt: string
+  thread: DemoMessage[]
+}
 const examples = [
   [
     'Maya Patel',
@@ -139,12 +139,12 @@ const examples = [
     'email',
     'Happy to help. Please reach out if you have another question.',
   ],
-];
+]
 export function sampleTickets(): DemoTicket[] {
   return examples.map(([customerName, subject, body, category, urgency, channel, draft], i) => {
-    const id = (0x91000000 + i).toString(16) + '-0000-4000-8000-000000000001';
-    const updatedAt = new Date(Date.now() - (i + 1) * 8640000).toISOString();
-    const customerEmail = customerName.toLowerCase().replaceAll(' ', '.') + '@example.org';
+    const id = (0x91000000 + i).toString(16) + '-0000-4000-8000-000000000001'
+    const updatedAt = new Date(Date.now() - (i + 1) * 8640000).toISOString()
+    const customerEmail = customerName.toLowerCase().replaceAll(' ', '.') + '@example.org'
     return {
       id,
       subject,
@@ -168,6 +168,6 @@ export function sampleTickets(): DemoTicket[] {
           files: [],
         },
       ],
-    };
-  });
+    }
+  })
 }

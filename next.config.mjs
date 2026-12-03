@@ -1,4 +1,11 @@
 export default {
   poweredByHeader: false,
-  serverExternalPackages: ['postgres', 'bullmq', 'ioredis', 'nodemailer', 'mailparser', 'smtp-server']
+  serverExternalPackages: [
+    'postgres',
+    'bullmq',
+    'ioredis',
+    'nodemailer',
+    'mailparser',
+    'smtp-server',
+  ],
 }

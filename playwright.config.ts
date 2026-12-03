@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './e2e',
@@ -11,4 +11,4 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   reporter: 'list',
-});
+})
