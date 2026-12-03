@@ -1,0 +1,9 @@
+node_modules
+.next
+package-lock.json
+test-results
+playwright-report
+demo/dist
+reports
+docs
+*.sql

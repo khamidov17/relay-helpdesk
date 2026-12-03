@@ -16,6 +16,10 @@ jobs:
         with: {node-version: '22'}
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Start the complete demo
         run: sh scripts/setup.sh
       - name: Seed isolated browser test users
