@@ -13,7 +13,7 @@
 | **Chat widget on a customer site**          | **Billing (Stripe test mode)**                                      |
 | ![Widget](docs/screenshots/widget-page.png) | ![Billing](docs/screenshots/billing.png)                            |
 
-All screenshots and the GIF are captured from the running Compose stack with the seeded demo data (`npm run docs:capture`).
+All screenshots and the GIF are real captures of the running Compose stack with the seeded demo data, recorded by Playwright (`npm run docs:capture`, run in CI by the manual "Capture README media" workflow). The draft shown is produced by the default heuristic, not an LLM.
 
 ## What it does
 
