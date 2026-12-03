@@ -3,7 +3,7 @@ import { inboundDomain } from '@/lib/channels/mail'
 import { db } from '@/db'
 import { invitations, memberships, organizations, users } from '@/db/schema'
 import { requirePageOrg } from '@/lib/authz'
-import { inviteAction, roleAction } from '@/lib/auth-actions'
+import { inviteAction, originsAction, roleAction } from '@/lib/auth-actions'
 import {
   AccountShell,
   ErrorNotice,
@@ -49,6 +49,7 @@ export default async function Team({ searchParams }: { searchParams: PageQuery }
         name: organizations.name,
         widgetKey: organizations.widgetKey,
         slug: organizations.slug,
+        origins: organizations.widgetAllowedOrigins,
       })
       .from(organizations)
       .where(eq(organizations.id, actor.orgId)),
@@ -125,6 +126,22 @@ export default async function Team({ searchParams }: { searchParams: PageQuery }
         </section>
       )}
       {owner && (
+        <section className={style.card}>
+          <h2>Widget allowed origins</h2>
+          <p>
+            Optional. List the websites (one per line, for example https://www.example.com) that may
+            use your chat widget. Leave empty to allow any website.
+          </p>
+          <form action={originsAction} className={style.form}>
+            <label>
+              Allowed origins
+              <textarea name="origins" rows={4} defaultValue={org.origins.join('\n')} />
+            </label>
+            <button>Save origins</button>
+          </form>
+        </section>
+      )}
+      {owner && (
         <>
           <section className={style.card}>
             <h2>Invite a teammate</h2>
@@ -134,8 +151,8 @@ export default async function Team({ searchParams }: { searchParams: PageQuery }
                 <input type="email" name="email" required />
               </label>
               <label>
-                Role
-                <select name="role" defaultValue="agent">
+                <span id="invite-role-label">Role</span>
+                <select name="role" aria-labelledby="invite-role-label" defaultValue="agent">
                   <RoleOptions />
                 </select>
               </label>

@@ -7,17 +7,20 @@ import { notify } from '@/lib/channels/notify'
 import { PlanLimitError } from '@/lib/billing/limits'
 import { readBounded } from '@/lib/inbox-http'
 import { InboxError } from '@/lib/inbox-input'
+import { clientIp, take, takeAll } from '@/lib/rate-limit'
+import { policy } from '@/lib/rate-policy'
+import {
+  originAllowed,
+  originDenied,
+  widgetJson,
+  widgetLimited,
+  widgetPreflight,
+} from '@/lib/widget-http'
 
 export const dynamic = 'force-dynamic'
-const headers = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Cache-Control': 'no-store',
-}
-const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
-export function OPTIONS() {
-  return new Response(null, { status: 204, headers })
+const json = widgetJson
+export function OPTIONS(req: Request) {
+  return widgetPreflight(req)
 }
 const digest = (v: string) => createHash('sha256').update(v).digest('hex')
 function tokenHash(req: Request) {
@@ -26,14 +29,23 @@ function tokenHash(req: Request) {
 }
 export async function GET(req: Request) {
   const hash = tokenHash(req)
-  if (!hash) return json({ error: 'Session required' }, 401)
+  if (!hash) return json(req, { error: 'Session required' }, 401)
+  const ip = await take('widget:read:ip:' + clientIp(req.headers), policy.widgetReadIp())
+  if (!ip.ok) return widgetLimited(req, ip)
   const [session] = await db.select().from(widgetSessions).where(eq(widgetSessions.tokenHash, hash))
-  if (!session) return json({ messages: [] })
+  if (!session) return json(req, { messages: [] })
+  const [org] = await db
+    .select({ origins: organizations.widgetAllowedOrigins })
+    .from(organizations)
+    .where(eq(organizations.id, session.orgId))
+  if (!org || !originAllowed(org.origins, req.headers.get('origin'))) return originDenied(req)
+  const perKey = await take('widget:key:' + session.orgId, policy.widgetKey())
+  if (!perKey.ok) return widgetLimited(req, perKey)
   const cursor = new URL(req.url).searchParams.get('after')
   let after
   if (cursor) {
     if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cursor))
-      return json({ error: 'Invalid cursor' }, 400)
+      return json(req, { error: 'Invalid cursor' }, 400)
     const [row] = await db
       .select()
       .from(messages)
@@ -44,7 +56,7 @@ export async function GET(req: Request) {
           eq(messages.id, cursor),
         ),
       )
-    if (!row) return json({ error: 'Invalid cursor' }, 400)
+    if (!row) return json(req, { error: 'Invalid cursor' }, 400)
     after = sql`(${messages.createdAt}, ${messages.id}) > (select created_at, id from messages where id = ${row.id} and org_id = ${session.orgId})`
   }
   const rows = await db
@@ -76,7 +88,7 @@ export async function GET(req: Request) {
           ),
         )
     : []
-  return json({
+  return json(req, {
     messages: rows.map((message) => ({
       ...message,
       attachments: files.filter((f) => f.messageId === message.id),
@@ -85,16 +97,18 @@ export async function GET(req: Request) {
 }
 export async function POST(req: Request) {
   const hash = tokenHash(req)
-  if (!hash) return json({ error: 'Session required' }, 401)
+  if (!hash) return json(req, { error: 'Session required' }, 401)
+  const ip = await take('widget:write:ip:' + clientIp(req.headers), policy.widgetWriteIp())
+  if (!ip.ok) return widgetLimited(req, ip)
   let data
   try {
     data = await (await readBounded(req, 65536)).json()
   } catch (err) {
     return err instanceof InboxError
-      ? json({ error: err.message }, err.status)
-      : json({ error: 'Invalid JSON' }, 400)
+      ? json(req, { error: err.message }, err.status)
+      : json(req, { error: 'Invalid JSON' }, 400)
   }
-  if (!data || typeof data !== 'object') return json({ error: 'Expected a message' }, 400)
+  if (!data || typeof data !== 'object') return json(req, { error: 'Expected a message' }, 400)
   const { key, email, name, body, requestId } = data
   if (
     typeof body !== 'string' ||
@@ -103,7 +117,7 @@ export async function POST(req: Request) {
     typeof requestId !== 'string' ||
     !/^[\w-]{8,80}$/.test(requestId)
   )
-    return json({ error: 'A message and a request ID are required' }, 400)
+    return json(req, { error: 'A message and a request ID are required' }, 400)
   try {
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${hash},0))`)
@@ -111,7 +125,9 @@ export async function POST(req: Request) {
         .select()
         .from(widgetSessions)
         .where(eq(widgetSessions.tokenHash, hash))
+      let created = false
       if (!session) {
+        created = true
         if (
           typeof key !== 'string' ||
           !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key) ||
@@ -125,6 +141,13 @@ export async function POST(req: Request) {
           return { error: 'Please provide a name, email and valid inbox key', status: 400 }
         const [org] = await tx.select().from(organizations).where(eq(organizations.widgetKey, key))
         if (!org) return { error: 'Inbox unavailable', status: 404 }
+        if (!originAllowed(org.widgetAllowedOrigins, req.headers.get('origin')))
+          return { denied: true as const }
+        const gate = await takeAll([
+          ['widget:key:' + org.id, policy.widgetKey()],
+          ['widget:newsession:' + org.id, policy.newSessionsPerKey()],
+        ])
+        if (!gate.ok) return { limited: gate }
         const ticket = await createTicket(
           tx,
           org.id,
@@ -136,6 +159,16 @@ export async function POST(req: Request) {
           .insert(widgetSessions)
           .values({ orgId: org.id, ticketId: ticket.id, tokenHash: hash })
           .returning()
+      }
+      if (!created) {
+        const [known] = await tx
+          .select({ origins: organizations.widgetAllowedOrigins })
+          .from(organizations)
+          .where(eq(organizations.id, session.orgId))
+        if (!known || !originAllowed(known.origins, req.headers.get('origin')))
+          return { denied: true as const }
+        const gate = await take('widget:key:' + session.orgId, policy.widgetKey())
+        if (!gate.ok) return { limited: gate }
       }
       const externalId = 'widget:' + session.id + ':' + requestId
       const [old] = await tx
@@ -166,12 +199,14 @@ export async function POST(req: Request) {
       }
       return { orgId: session.orgId, ticketId: session.ticketId }
     })
-    if ('error' in result) return json({ error: result.error }, result.status)
+    if ('denied' in result) return originDenied(req)
+    if ('limited' in result && result.limited) return widgetLimited(req, result.limited)
+    if ('error' in result) return json(req, { error: result.error }, result.status)
     await notify(result.orgId, result.ticketId)
-    return json({ ok: true })
+    return json(req, { ok: true })
   } catch (err) {
     if (err instanceof PlanLimitError)
-      return json({ error: 'This inbox has reached its plan limit' }, 409)
+      return json(req, { error: 'This inbox has reached its plan limit' }, 409)
     throw err
   }
 }

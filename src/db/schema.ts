@@ -36,6 +36,10 @@ export const organizations = pgTable('organizations', {
   slug: text('slug').notNull().unique(),
   widgetKey: uuid('widget_key').defaultRandom().notNull().unique(),
   plan: planName('plan').default('free').notNull(),
+  widgetAllowedOrigins: text('widget_allowed_origins')
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   stripeCustomerId: text('stripe_customer_id').unique(),
   stripeSubscriptionId: text('stripe_subscription_id').unique(),
   createdAt: created(),
@@ -79,6 +83,8 @@ export const tickets = pgTable('tickets', {
   urgency: urgencyLevel('urgency').default('normal').notNull(),
   language: text('language'),
   draft: text('draft'),
+  triageSource: text('triage_source'),
+  triageNote: text('triage_note'),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).defaultNow().notNull(),
   searchVector: tsvector('search_vector').generatedAlwaysAs(
@@ -94,6 +100,8 @@ export const messages = pgTable('messages', {
   authorName: text('author_name').notNull(),
   body: text('body').notNull(),
   externalId: text('external_id'),
+  authResult: jsonb('auth_result'),
+  searchVector: tsvector('search_vector').generatedAlwaysAs(sql`to_tsvector('simple', body)`),
   createdAt: created(),
 })
 export const attachments = pgTable('attachments', {
@@ -126,6 +134,9 @@ export const channelJobs = pgTable('channel_jobs', {
   kind: jobKind('kind').notNull(),
   createdAt: created(),
   finishedAt: date('finished_at'),
+  failedAt: date('failed_at'),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
 })
 export const widgetSessions = pgTable('widget_sessions', {
   id: pk(),

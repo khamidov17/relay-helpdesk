@@ -4,12 +4,15 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import { and, eq, gt, isNull, sql } from 'drizzle-orm'
 import { AuthError } from 'next-auth'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { signIn, signOut } from '@/auth'
 import { db } from '@/db'
 import { users, organizations, memberships, invitations, auditLogs } from '@/db/schema'
 import { requireOrg, requireUser, selectOrg, type Role } from './authz'
+import { clientIp, lockedFor, take } from './rate-limit'
+import { policy } from './rate-policy'
+import { parseOriginList } from './widget-http'
 import { assertSeatCapacity, PlanLimitError } from './billing/limits'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -21,6 +24,10 @@ const validToken = (token: string) => /^[a-f0-9]{64}$/.test(token)
 const tryRole = (role: string): Role | undefined =>
   ['owner', 'agent', 'viewer'].includes(role) ? (role as Role) : undefined
 class FormIssue extends Error {}
+const minutes = (seconds: number) => Math.max(1, Math.ceil(seconds / 60))
+async function callerIp() {
+  return clientIp(await headers())
+}
 function issue(path: string, message: string): never {
   redirect(path + (path.includes('?') ? '&' : '?') + 'error=' + encodeURIComponent(message))
 }
@@ -63,8 +70,15 @@ export async function loginAction(data: FormData) {
       redirectTo: suffix ? '/invite/' + invitation : '/',
     })
   } catch (err) {
-    if (err instanceof AuthError && err.type === 'CredentialsSignin')
+    if (err instanceof AuthError && err.type === 'CredentialsSignin') {
+      const wait = await lockedFor('login:' + field(data, 'email').toLowerCase())
+      if (wait > 0)
+        issue(
+          '/login' + suffix,
+          'Too many failed attempts. Try again in ' + minutes(wait) + ' minutes.',
+        )
       issue('/login' + suffix, 'The email or password is incorrect.')
+    }
     throw err
   }
 }
@@ -80,6 +94,14 @@ export async function signupAction(data: FormData) {
     token = field(data, 'invitation')
   const invited = validToken(token)
   const path = '/signup' + (invited ? '?invite=' + token : '')
+  const signups = await take('signup:ip:' + (await callerIp()), policy.signupIp())
+  if (!signups.ok)
+    issue(
+      path,
+      'Too many sign-ups from this network. Try again in ' +
+        minutes(signups.retryAfter) +
+        ' minutes.',
+    )
   if (
     !name ||
     name.length > 100 ||
@@ -151,6 +173,12 @@ export async function inviteAction(data: FormData) {
     role = tryRole(field(data, 'role'))
   if (!validEmail(email) || !role || email === 'demo@relay.example')
     issue('/team', 'Enter a teammate’s private email and choose a role.')
+  const invites = await take('invite:user:' + userId, policy.inviteUser())
+  if (!invites.ok)
+    issue(
+      '/team',
+      'Too many invitations. Try again in ' + minutes(invites.retryAfter) + ' minutes.',
+    )
   const token = randomBytes(32).toString('hex')
   await db
     .transaction(async (tx) => {
@@ -275,4 +303,29 @@ export async function roleAction(data: FormData) {
     })
     .catch((err) => formError(err, '/team'))
   redirect('/team')
+}
+
+export async function originsAction(data: FormData) {
+  const { orgId, userId } = await requireOrg('owner')
+  let origins: string[]
+  try {
+    origins = parseOriginList(String(data.get('origins') ?? ''))
+  } catch (err) {
+    issue('/team', (err as Error).message)
+  }
+  await db.transaction(async (tx) => {
+    await assertCurrentOwner(tx, orgId, userId)
+    await tx
+      .update(organizations)
+      .set({ widgetAllowedOrigins: origins })
+      .where(eq(organizations.id, orgId))
+    await tx.insert(auditLogs).values({
+      orgId,
+      actorId: userId,
+      action: 'widget.origins_changed',
+      targetId: orgId,
+      details: { origins },
+    })
+  })
+  redirect('/team?saved=origins')
 }
