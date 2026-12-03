@@ -32,6 +32,8 @@ async function main() {
   const [cursor] =
     await sqlClient`select to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, id
     from tickets where org_id = ${org} order by updated_at desc, id desc offset 1500 limit 1`
+  const [sample] = await sqlClient`select customer_email as email from tickets
+    where org_id = ${org} order by id limit 1 offset 700`
   const cases: Case[] = [
     { label: 'First inbox page (30 tickets)', params: {}, note: 'no search' },
     {
@@ -41,15 +43,19 @@ async function main() {
     },
     {
       label: 'Exact customer email',
-      params: { q: 'customer' + 27 + '@example.test' },
+      params: { q: sample.email },
       note: 'btree on lower(email)',
     },
     {
       label: 'Search: rare term in a message body',
       params: { q: 'quillbraid' },
-      note: 'matches 1 ticket via messages GIN',
+      note: 'matches 1 ticket via the messages GIN index',
     },
-    { label: 'Search: rare term in a subject', params: { q: 'zephyrnet' }, note: 'tickets GIN' },
+    {
+      label: 'Search: rare term in a subject',
+      params: { q: 'zephyrnet' },
+      note: 'ticket subject GIN index; the same ticket as the body term',
+    },
     {
       label: 'Search: mid-frequency body term ("export")',
       params: { q: 'export' },
@@ -132,12 +138,13 @@ async function main() {
     warmupRuns: WARMUP,
     measuredAt: new Date().toISOString(),
   }
-  mkdirSync('reports', { recursive: true })
+  const outDir = process.env.BENCH_OUT || 'reports'
+  mkdirSync(outDir, { recursive: true })
   writeFileSync(
-    'reports/search-benchmark.json',
+    outDir + '/search-benchmark.json',
     JSON.stringify({ env, results, before }, null, 2) + '\n',
   )
-  writeFileSync('reports/search-benchmark-plans.txt', plans.join('\n\n') + '\n')
+  writeFileSync(outDir + '/search-benchmark-plans.txt', plans.join('\n\n') + '\n')
   console.log(JSON.stringify({ env, before }, null, 2))
 }
 main()

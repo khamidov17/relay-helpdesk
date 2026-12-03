@@ -1,0 +1,110 @@
+{
+  "env": {
+    "postgres": "PostgreSQL 16.16 on aarch64-unknown-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "node": "v22.23.5",
+    "host": "linux 6.12.54-linuxkit, 8 x unknown",
+    "note": "Postgres 16 in Docker Compose (relay-helpdesk), client in the web container; Docker Desktop on a laptop. Warm cache.",
+    "dataset": {
+      "orgs": 50,
+      "tickets": 100000,
+      "messages": 133333,
+      "benchmarkedOrg": "Bench Org 11",
+      "benchmarkedOrgTickets": 2000
+    },
+    "runsPerCase": 300,
+    "warmupRuns": 30,
+    "measuredAt": "2026-12-03T06:03:34.297Z"
+  },
+  "results": [
+    {
+      "label": "First inbox page (30 tickets)",
+      "note": "no search",
+      "rowsReturned": 30,
+      "runs": 300,
+      "p50_ms": 2.59,
+      "p95_ms": 8.42,
+      "p99_ms": 11.23,
+      "max_ms": 15.02
+    },
+    {
+      "label": "Deep inbox page (cursor at row 1,501)",
+      "note": "keyset pagination",
+      "rowsReturned": 30,
+      "runs": 300,
+      "p50_ms": 2.54,
+      "p95_ms": 8.69,
+      "p99_ms": 11.94,
+      "max_ms": 15.37
+    },
+    {
+      "label": "Exact customer email",
+      "note": "btree on lower(email)",
+      "rowsReturned": 1,
+      "runs": 300,
+      "p50_ms": 1.84,
+      "p95_ms": 8.07,
+      "p99_ms": 14.84,
+      "max_ms": 15.95
+    },
+    {
+      "label": "Search: rare term in a message body",
+      "note": "matches 1 ticket via the messages GIN index",
+      "rowsReturned": 1,
+      "runs": 300,
+      "p50_ms": 1.97,
+      "p95_ms": 8.43,
+      "p99_ms": 11.62,
+      "max_ms": 15.97
+    },
+    {
+      "label": "Search: rare term in a subject",
+      "note": "ticket subject GIN index; the same ticket as the body term",
+      "rowsReturned": 1,
+      "runs": 300,
+      "p50_ms": 1.68,
+      "p95_ms": 6.02,
+      "p99_ms": 8.88,
+      "max_ms": 14.61
+    },
+    {
+      "label": "Search: mid-frequency body term (\"export\")",
+      "note": "~2% of tickets",
+      "rowsReturned": 30,
+      "runs": 300,
+      "p50_ms": 3.72,
+      "p95_ms": 9.55,
+      "p99_ms": 15.6,
+      "max_ms": 22.34
+    },
+    {
+      "label": "Search: frequent body term (\"invoice\")",
+      "note": "~12% of tickets",
+      "rowsReturned": 30,
+      "runs": 300,
+      "p50_ms": 5.26,
+      "p95_ms": 18.18,
+      "p99_ms": 36.12,
+      "max_ms": 37.98
+    },
+    {
+      "label": "Search: term that does not exist",
+      "note": "no matches",
+      "rowsReturned": 0,
+      "runs": 300,
+      "p50_ms": 2.11,
+      "p95_ms": 6.96,
+      "p99_ms": 11.61,
+      "max_ms": 13.88
+    }
+  ],
+  "before": {
+    "invoice (tickets only)": {
+      "p50_ms": 0.81,
+      "p95_ms": 4.38
+    },
+    "zephyrnet (tickets only)": {
+      "p50_ms": 1.27,
+      "p95_ms": 6.47
+    }
+  }
+}

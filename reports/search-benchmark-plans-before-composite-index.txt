@@ -1,0 +1,86 @@
+-- search: quillbraid
+Limit  (cost=1655.03..1655.04 rows=1 width=45) (actual time=2.175..2.177 rows=1 loops=1)
+  Buffers: shared hit=333
+  ->  Sort  (cost=1655.03..1655.04 rows=1 width=45) (actual time=2.174..2.176 rows=1 loops=1)
+        Sort Key: tickets.updated_at DESC, tickets.id DESC
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=333
+        ->  Nested Loop  (cost=1537.16..1655.02 rows=1 width=45) (actual time=2.171..2.173 rows=1 loops=1)
+              Buffers: shared hit=333
+              ->  HashAggregate  (cost=1536.75..1536.89 rows=14 width=16) (actual time=2.130..2.132 rows=1 loops=1)
+                    Group Key: t.id
+                    Batches: 1  Memory Usage: 24kB
+                    Buffers: shared hit=329
+                    ->  Append  (cost=17.18..1536.71 rows=14 width=16) (actual time=2.125..2.127 rows=1 loops=1)
+                          Buffers: shared hit=329
+                          ->  Bitmap Heap Scan on tickets t  (cost=17.18..86.70 rows=1 width=16) (actual time=0.014..0.014 rows=0 loops=1)
+                                Recheck Cond: (search_vector @@ '''quillbraid'''::tsquery)
+                                Filter: (org_id = '00000000-3000-4000-8000-000000000011'::uuid)
+                                Buffers: shared hit=4
+                                ->  Bitmap Index Scan on tickets_search_idx  (cost=0.00..17.18 rows=18 width=0) (actual time=0.013..0.013 rows=0 loops=1)
+                                      Index Cond: (search_vector @@ '''quillbraid'''::tsquery)
+                                      Buffers: shared hit=4
+                          ->  Bitmap Heap Scan on messages m  (cost=1399.09..1449.94 rows=13 width=16) (actual time=2.110..2.111 rows=1 loops=1)
+                                Recheck Cond: ((org_id = '00000000-3000-4000-8000-000000000011'::uuid) AND (search_vector @@ '''quillbraid'''::tsquery))
+                                Heap Blocks: exact=1
+                                Buffers: shared hit=325
+                                ->  BitmapAnd  (cost=1399.09..1399.09 rows=13 width=0) (actual time=2.093..2.093 rows=0 loops=1)
+                                      Buffers: shared hit=324
+                                      ->  Bitmap Index Scan on messages_org_id_external_id_key  (cost=0.00..39.68 rows=2584 width=0) (actual time=0.436..0.436 rows=2667 loops=1)
+                                            Index Cond: (org_id = '00000000-3000-4000-8000-000000000011'::uuid)
+                                            Buffers: shared hit=5
+                                      ->  Bitmap Index Scan on messages_search_idx  (cost=0.00..1359.16 rows=667 width=0) (actual time=1.595..1.595 rows=5 loops=1)
+                                            Index Cond: (search_vector @@ '''quillbraid'''::tsquery)
+                                            Buffers: shared hit=319
+              ->  Index Scan using tickets_org_id_id_key on tickets  (cost=0.42..8.44 rows=1 width=45) (actual time=0.037..0.037 rows=1 loops=1)
+                    Index Cond: ((org_id = '00000000-3000-4000-8000-000000000011'::uuid) AND (id = t.id))
+                    Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=2
+Planning Time: 0.345 ms
+Execution Time: 2.292 ms
+
+-- search: invoice
+Limit  (cost=4337.02..4337.03 rows=5 width=45) (actual time=18.682..18.688 rows=31 loops=1)
+  Buffers: shared hit=1579
+  ->  Sort  (cost=4337.02..4337.03 rows=5 width=45) (actual time=18.681..18.684 rows=31 loops=1)
+        Sort Key: tickets.updated_at DESC, tickets.id DESC
+        Sort Method: top-N heapsort  Memory: 28kB
+        Buffers: shared hit=1579
+        ->  Nested Loop  (cost=2420.63..4336.96 rows=5 width=45) (actual time=7.600..18.608 rows=250 loops=1)
+              Buffers: shared hit=1579
+              ->  HashAggregate  (cost=2420.21..2422.64 rows=243 width=16) (actual time=7.525..7.573 rows=250 loops=1)
+                    Group Key: t.id
+                    Batches: 1  Memory Usage: 45kB
+                    Buffers: shared hit=579
+                    ->  Append  (cost=17.18..2419.60 rows=243 width=16) (actual time=4.578..7.401 rows=250 loops=1)
+                          Buffers: shared hit=579
+                          ->  Bitmap Heap Scan on tickets t  (cost=17.18..86.70 rows=1 width=16) (actual time=0.030..0.030 rows=0 loops=1)
+                                Recheck Cond: (search_vector @@ '''invoice'''::tsquery)
+                                Filter: (org_id = '00000000-3000-4000-8000-000000000011'::uuid)
+                                Rows Removed by Filter: 8
+                                Heap Blocks: exact=3
+                                Buffers: shared hit=7
+                                ->  Bitmap Index Scan on tickets_search_idx  (cost=0.00..17.18 rows=18 width=0) (actual time=0.018..0.019 rows=8 loops=1)
+                                      Index Cond: (search_vector @@ '''invoice'''::tsquery)
+                                      Buffers: shared hit=4
+                          ->  Bitmap Heap Scan on messages m  (cost=1474.72..2331.69 rows=242 width=16) (actual time=4.547..7.340 rows=250 loops=1)
+                                Recheck Cond: ((org_id = '00000000-3000-4000-8000-000000000011'::uuid) AND (search_vector @@ '''invoice'''::tsquery))
+                                Heap Blocks: exact=243
+                                Buffers: shared hit=572
+                                ->  BitmapAnd  (cost=1474.72..1474.72 rows=242 width=0) (actual time=4.503..4.504 rows=0 loops=1)
+                                      Buffers: shared hit=329
+                                      ->  Bitmap Index Scan on messages_org_id_external_id_key  (cost=0.00..39.68 rows=2584 width=0) (actual time=0.468..0.468 rows=2667 loops=1)
+                                            Index Cond: (org_id = '00000000-3000-4000-8000-000000000011'::uuid)
+                                            Buffers: shared hit=5
+                                      ->  Bitmap Index Scan on messages_search_idx  (cost=0.00..1434.68 rows=12470 width=0) (actual time=3.899..3.899 rows=12512 loops=1)
+                                            Index Cond: (search_vector @@ '''invoice'''::tsquery)
+                                            Buffers: shared hit=324
+              ->  Index Scan using tickets_pkey on tickets  (cost=0.42..7.88 rows=1 width=45) (actual time=0.044..0.044 rows=1 loops=250)
+                    Index Cond: (id = t.id)
+                    Filter: (org_id = '00000000-3000-4000-8000-000000000011'::uuid)
+                    Buffers: shared hit=1000
+Planning:
+  Buffers: shared hit=2
+Planning Time: 0.353 ms
+Execution Time: 18.782 ms
