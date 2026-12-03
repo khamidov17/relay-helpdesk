@@ -34,7 +34,7 @@ test('the app runs under its CSP without console errors, including the live sock
   await expect(page.getByRole('region', { name: 'Selected conversation' })).toBeVisible()
   for (const path of ['/team', '/audit', '/organizations']) {
     await page.goto(path)
-    await expect(page.locator('main, body')).toBeVisible()
+    await expect(page.getByRole('main')).toBeVisible()
   }
   expect(problems).toEqual([])
 })

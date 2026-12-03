@@ -21,7 +21,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "eval:triage": "tsx scripts/eval-triage.ts",
-    "db:seed:bench": "tsx scripts/seed-bench.ts"
+    "db:seed:bench": "tsx scripts/seed-bench.ts",
+    "docs:capture": "tsx scripts/capture-docs.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.900.0",

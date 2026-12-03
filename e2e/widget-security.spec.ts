@@ -73,7 +73,7 @@ test('the widget origin allow-list rejects other websites and accepts listed one
 
   await page.getByLabel('Allowed origins').fill('not a url')
   await page.getByRole('button', { name: 'Save origins' }).click()
-  await expect(page.getByRole('alert')).toContainText('not a valid origin')
+  await expect(page.getByText('is not a valid origin')).toBeVisible()
 })
 
 test('the widget loads from another origin in a real browser and honours the allow-list', async ({

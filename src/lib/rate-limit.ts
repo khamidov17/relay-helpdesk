@@ -111,7 +111,6 @@ export class RedisStore implements Store {
   constructor(url: string) {
     this.client = new Redis(url, {
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
       commandTimeout: 750,
       lazyConnect: false,
     })
@@ -188,12 +187,12 @@ export async function takeAll(checks: [string, Bucket][]): Promise<Decision> {
   return last
 }
 
-/** N events per window, expressed as a bucket that refills evenly. */
-export const perMinute = (n: number, burst = n): Bucket => ({
+/** N events per window as an evenly refilling bucket; the default burst is half the window. */
+export const perMinute = (n: number, burst = Math.max(1, Math.ceil(n / 2))): Bucket => ({
   capacity: burst,
   refillPerSec: n / 60,
 })
-export const perHour = (n: number, burst = n): Bucket => ({
+export const perHour = (n: number, burst = Math.max(1, Math.ceil(n / 2))): Bucket => ({
   capacity: burst,
   refillPerSec: n / 3600,
 })
