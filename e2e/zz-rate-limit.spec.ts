@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
-// Runs last on purpose: it drains the widget write bucket for the test client's address.
+// Named zz- so it runs last on purpose: it drains the widget write bucket for the test client's address.
 test('the widget API answers 429 with Retry-After once a client exceeds its budget', async ({
   page,
   request,
