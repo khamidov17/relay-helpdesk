@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
+import { serveHost, widgetPage } from './helpers'
 
 const password = 'Relay-demo-2026!'
 const demoTicket = '00000000-2000-4000-8000-000000000001'
@@ -96,21 +97,12 @@ test('a new owner can receive a website chat and the visitor sees the agent repl
   const key = /data-key=["']([a-f0-9-]{36})["']/.exec(setup)?.[1]
   expect(key, 'workspace embed snippet').toBeTruthy()
   const visitor = await browser.newContext()
+  let host: Awaited<ReturnType<typeof serveHost>> | undefined
   try {
     const site = await visitor.newPage()
-    await site.route('http://localhost:48765/', (route) =>
-      route.fulfill({
-        contentType: 'text/html',
-        body:
-          '<!doctype html><html><body><h1>Oak customer support</h1><script src="' +
-          baseURL +
-          '/widget.js" data-key="' +
-          key +
-          '"></script></body></html>',
-      }),
-    )
+    host = await serveHost(widgetPage(baseURL!, key!))
     await page.goto('/')
-    await site.goto('http://localhost:48765/')
+    await site.goto(host.url)
     await site.getByRole('button', { name: 'Chat with us' }).click()
     await site.getByLabel('Your name').fill('Eva')
     await site.getByLabel('Email address').fill('eva@example.org')
@@ -128,6 +120,7 @@ test('a new owner can receive a website chat and the visitor sees the agent repl
       timeout: 10_000,
     })
   } finally {
+    await host?.close()
     await visitor.close()
   }
 })
