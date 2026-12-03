@@ -19,7 +19,9 @@
     "benchmark": "tsx scripts/benchmark.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "eval:triage": "tsx scripts/eval-triage.ts",
+    "db:seed:bench": "tsx scripts/seed-bench.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.900.0",
@@ -28,10 +30,11 @@
     "drizzle-orm": "^0.45.0",
     "ioredis": "^5.8.0",
     "lucide-react": "0.546.0",
+    "mailauth": "^8.2.0",
     "mailparser": "^3.7.4",
     "next": "^15.5.20",
-    "next-auth": "5.0.0-beta.30",
-    "nodemailer": "^7.0.12",
+    "next-auth": "5.0.0-beta.32",
+    "nodemailer": "^10.6.3",
     "postgres": "^3.4.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -57,5 +60,10 @@
     "prettier": "^3.10.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0"
+  },
+  "overrides": {
+    "nodemailer": "$nodemailer",
+    "postcss": "^8.5.23",
+    "fast-xml-parser": "^5.12.1"
   }
 }
