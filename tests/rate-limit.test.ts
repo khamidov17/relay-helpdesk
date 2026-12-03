@@ -35,7 +35,7 @@ test('token bucket allows a burst, then refills at the configured rate', () => {
 })
 
 test('retryAfter reflects the cost of the request', () => {
-  const bucket = perMinute(6) // 0.1 tokens per second
+  const bucket = perMinute(6, 6) // 0.1 tokens per second
   const first = consume(undefined, bucket, 0, 6)
   assert.equal(first.decision.ok, true)
   assert.equal(consume(first.state, bucket, 0, 1).decision.retryAfter, 10)
