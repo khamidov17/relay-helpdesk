@@ -21,24 +21,29 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Start the complete demo
-        run: sh scripts/setup.sh
+        run: |
+          sh scripts/setup.sh
+          # The browser suite signs up and logs in many users from one address.
+          printf 'RATE_SIGNUP_IP_PER_HOUR=1000\nRATE_LOGIN_IP_PER_MIN=1000\n' >> .env
+          docker compose up -d --wait --force-recreate web worker live
       - name: Seed isolated browser test users
         run: docker compose exec -T -e SEED_TEST_USERS=1 web npm run db:seed
       - name: Unit and database concurrency tests
         run: docker compose exec -T -e RELAY_TEST_DATABASE=1 web npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - name: Benchmark 100,000 tickets
+      - name: Benchmark search on 100,000 tickets across 50 organizations
         run: |
-          docker compose exec -T -e SEED_TICKETS=100000 web npm run db:seed
-          docker compose exec -T web npm run benchmark | tee query-plans.txt
-      - name: Save query plans and browser diagnostics
+          docker compose exec -T web npm run db:seed:bench
+          docker compose exec -T -e BENCH_RUNS=100 -e BENCH_OUT=/tmp/reports web npm run benchmark
+          docker compose cp web:/tmp/reports ./bench-reports
+      - name: Save benchmark output and browser diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: relay-test-results
           path: |
-            query-plans.txt
+            bench-reports/
             test-results/
             playwright-report/
       - name: Service status on failure

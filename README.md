@@ -1,128 +1,208 @@
 # Relay Helpdesk
 
-Relay gives each company a shared inbox for customer email and website chat. Agents can see who is typing, assign a conversation, attach a file, edit a suggested reply and send it to the customer. The MIT-licensed application runs on Docker Compose and uses standard PostgreSQL, Redis, SMTP and S3 interfaces.
+**A multi-tenant support inbox: customer email and website chat in one live, searchable queue, with optional AI triage and drafts. Next.js, TypeScript, PostgreSQL, Redis and a WebSocket service.**
 
-[Try the browser demo](https://relay-helpdesk-demo.vercel.app) to explore the inbox with sample conversations saved in your browser. For real sign-in, shared state, mail delivery and background jobs, launch the full stack below.
+[![CI](https://github.com/khamidov17/relay-helpdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/khamidov17/relay-helpdesk/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Launch the demo
+![Relay tour: search, open a ticket, insert the draft, reply](docs/relay-tour.gif)
 
-Install Docker with Compose v2 and OpenSSL. In a checkout run:
+| Shared inbox                                | Ticket with triage and draft                                        |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| ![Inbox](docs/screenshots/inbox.png)        | ![Ticket with an editable draft](docs/screenshots/ticket-draft.png) |
+| **Chat widget on a customer site**          | **Billing (Stripe test mode)**                                      |
+| ![Widget](docs/screenshots/widget-page.png) | ![Billing](docs/screenshots/billing.png)                            |
+
+All screenshots and the GIF are captured from the running Compose stack with the seeded demo data (`npm run docs:capture`).
+
+## What it does
+
+- **Email and chat in one inbox.** Inbound SMTP and an embeddable widget create tickets. Agents see who is typing, assign, attach files and reply; replies go out by email or into the widget.
+- **Real multi-tenancy.** Every row belongs to an organization, enforced in queries and by composite foreign keys. Roles (owner, agent, viewer) are resolved from the database on each request.
+- **AI is optional.** Triage (category, urgency, language, draft reply) works with **no AI at all**: the default is a deterministic heuristic. You can switch on OpenAI or Anthropic with `AI_PROVIDER`; if the model is slow or wrong, the heuristic result is used and the ticket records which path ran.
+- **Search that reaches message bodies**, with keyset pagination, measured on a 100,000 ticket, 50 organization dataset (numbers below).
+- **Billing** with Stripe in test mode, verified webhooks and plan limits enforced inside transactions.
+
+## 30-second tour
 
 ```sh
-sh scripts/setup.sh
+sh scripts/setup.sh          # needs Docker Compose v2 and OpenSSL; builds, migrates, seeds 48 tickets
 ```
 
-Open **http://localhost:3000** and choose **Open demo inbox**. The seeded agent is `demo@relay.example` with password `Relay-demo-2026!`. Sign up with a fresh email to create your own workspace and try owner features. The script generates local credentials, starts the services, applies migrations and seeds 48 conversations. Repeating it preserves existing data.
+1. Open <http://localhost:3000> and click **Open demo inbox** (seeded agent `demo@relay.example`, password `Relay-demo-2026!`).
+2. Pick a ticket, click **Insert draft**, edit, **Send reply**. Open a second browser profile as another user to see typing and assignment update live.
+3. Search for a word that only appears inside a message body.
+4. Send an email to the inbox and watch it arrive (Mailpit at <http://localhost:8025> shows the agent's outgoing mail):
 
-A GitHub Codespace can run the same setup using the included dev container. Once setup finishes, open forwarded port 3000. The forwarded address belongs to that Codespace and runs while it is active. Codespaces usage follows your GitHub plan.
+   ```sh
+   python3 - <<'PY'
+   from email.message import EmailMessage
+   from smtplib import SMTP
+   msg = EmailMessage()
+   msg["From"] = "Casey <casey@example.org>"
+   msg["To"] = "northstar-studio@inbox.relay.local"
+   msg["Subject"] = "I was charged twice for the same order"
+   msg.set_content("Could you check invoice 108 for me?")
+   with SMTP("localhost", 2525) as smtp:
+       smtp.send_message(msg)
+   PY
+   ```
 
-## Try an actual conversation
+   The ticket will carry a **Sender not verified** flag, because a local test message has no SPF or DKIM.
 
-1. As a workspace owner, open **Team**. Copy the widget script into an HTML page served by a website. The public widget key routes new chats to your company. Each visitor gets a separate secret for reading or continuing their own conversation.
-2. Send a chat from that page and open the ticket in the team inbox. Edit the draft, attach a small file and reply. The visitor can read the answer in the widget.
-3. For the seeded workspace, send a message to its local SMTP receiver using the following command. Mailpit at **http://localhost:8025** captures the agent’s outgoing email.
-4. Open **Team** to generate an invitation link. Have another browser profile accept it with the invited email. Open the same ticket in both profiles to see typing and assignment changes. Choose **Audit** for the workspace history.
+5. Sign up with a fresh email to become an owner: open **Team** for the widget snippet and the origin allow-list, **Billing** for plans, **Audit** for history.
 
-```sh
-python3 - <<'PY'
-from email.message import EmailMessage
-from smtplib import SMTP
-msg = EmailMessage()
-msg["From"] = "Casey <casey@example.org>"
-msg["To"] = "northstar-studio@inbox.relay.local"
-msg["Subject"] = "I was charged twice for the same order"
-msg.set_content("Could you check invoice 108 for me?")
-with SMTP("localhost", 2525) as smtp:
-    smtp.send_message(msg)
-PY
-```
+> **About the hosted demo.** [relay-helpdesk-demo.vercel.app](https://relay-helpdesk-demo.vercel.app) is a **browser-only sandbox**: the real inbox component running against sample data in `localStorage`. There is no server, database, queue, email or Stripe behind it. See [docs/deploy.md](docs/deploy.md) to run the real stack on a VPS (tested path) or on Fly.io / Render (notes).
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    Agent["Agent browser"] --> Gateway["HTTP and WebSocket gateway"]
-    Visitor["Customer widget"] --> Gateway
+    Agent["Agent browser"] --> Gateway["Caddy gateway: HTTP and WebSocket"]
+    Visitor["Customer site with widget.js"] --> Gateway
     Gateway --> Web["Next.js and Auth.js"]
     Gateway --> Live["WebSocket service"]
-    Web --> DB["PostgreSQL"]
+    Web --> DB[("PostgreSQL 16")]
+    Web --> Redis[("Redis: queues, pub/sub, rate limits")]
     CustomerEmail["Inbound SMTP"] --> Worker["SMTP receiver and BullMQ worker"]
-    Worker --> Queue["Redis queues and pub/sub"]
-    Queue --> Live
-    Web --> Queue
+    Worker -->|"SPF / DKIM / DMARC"| Worker
+    Worker --> Redis
+    Redis --> Live
     Worker --> DB
-    Web --> Objects["Private S3 objects"]
+    Web --> Objects[("S3-compatible storage: SeaweedFS")]
     Worker --> Objects
-    Worker --> Mail["SMTP delivery"]
-    Worker --> AI["Optional OpenAI API"]
+    Worker --> Mail["Outbound SMTP"]
+    Worker -.->|"optional"| AI["OpenAI or Anthropic"]
     Stripe["Stripe test webhooks"] --> Web
 ```
 
+## AI triage: optional, heuristic by default
+
+`AI_PROVIDER` selects the path: `heuristic` (default), `openai` or `anthropic`. An API key alone does not turn AI on.
+
+- **Heuristic**: regex rules for category and urgency, script and keyword language detection, and canned draft templates. No network, no cost, deterministic.
+- **OpenAI / Anthropic**: the ticket text is sent to the provider, treated as untrusted input, and the answer is validated against a strict schema (Anthropic via a forced tool call). One retry on 429/5xx, 15 second timeout (`AI_TIMEOUT_MS`).
+- **Fallback**: any failure, timeout or invalid output yields the heuristic result, and the ticket stores `triage_source` as `openai`, `anthropic`, `heuristic` or `heuristic_fallback`. The UI shows which one produced the triage chip.
+- **Jobs**: background jobs that exhaust their retries are marked `failed_at` in `channel_jobs` and are no longer re-queued.
+- **Agents stay in control**: a draft is only a suggestion in the reply box.
+
+### Triage evaluation (heuristic baseline)
+
+`npm run eval:triage` scores the heuristic on a labeled set of 62 hand-written tickets in [`eval/triage-set.jsonl`](eval/triage-set.jsonl) (add `-- --llm` with `AI_PROVIDER` and a key to score a model; add `-- --write` to regenerate [`reports/triage-eval.md`](reports/triage-eval.md)).
+
+Heuristic, the default (no AI):
+
+| Field    |      Accuracy |
+| -------- | ------------: |
+| category | 54.8% (34/62) |
+| urgency  | 32.3% (20/62) |
+| language | 74.2% (46/62) |
+
+The set is small, labeled by the author and not independently annotated, and the heuristic was not tuned on it, so read it as a regression baseline. It shows the heuristic is weak on urgency and on languages beyond English, Spanish, Russian and Chinese. **No LLM result is committed**, because that needs an API key and I did not want to publish a number I could not reproduce from the repository.
+
+## Search
+
+Tickets are found by subject, customer name or email, **or by any message body**. Migration `002_message_search.sql` adds a generated `tsvector` on `messages` with a GIN index. The query is a semi-join over the two GIN-indexed branches, so a rare term costs time proportional to its matches rather than to the size of the organization.
+
+### Measured performance
+
+Measured on the real stack, not PGlite: **PostgreSQL 16.16 on aarch64-unknown-linux-musl** from Docker Compose, `50` organizations, **100,000 tickets and 133,333 messages** (`npm run db:seed:bench`, deterministic). Each case calls the application's own `listTickets` for one organization (2,000 tickets) 300 times after 30 warm-up runs, from the web container over the Compose network. Warm cache, Docker Desktop on a laptop (linux 6.12.54-linuxkit, 8 x unknown), one machine, one session: expect different absolute numbers elsewhere, and the p95/p99 columns are noisy.
+
+| Case (page of 30)                          | Rows | p50 ms | p95 ms | p99 ms | Before composite index, p50 / p95 |
+| ------------------------------------------ | ---: | -----: | -----: | -----: | --------------------------------: |
+| First inbox page (30 tickets)              |   30 |   2.59 |   8.42 |  11.23 |                       2.14 / 9.89 |
+| Deep inbox page (cursor at row 1,501)      |   30 |   2.54 |   8.69 |  11.94 |                       2.11 / 6.83 |
+| Exact customer email                       |    1 |   1.84 |   8.07 |  14.84 |                        1.1 / 6.92 |
+| Search: rare term in a message body        |    1 |   1.97 |   8.43 |  11.62 |                      6.04 / 13.02 |
+| Search: rare term in a subject             |    1 |   1.68 |   6.02 |   8.88 |                      5.85 / 11.16 |
+| Search: mid-frequency body term ("export") |   30 |   3.72 |   9.55 |   15.6 |                     10.96 / 20.28 |
+| Search: frequent body term ("invoice")     |   30 |   5.26 |  18.18 |  36.12 |                      8.76 / 21.96 |
+| Search: term that does not exist           |    0 |   2.11 |   6.96 |  11.61 |                      4.59 / 10.33 |
+
+Method and findings:
+
+- Rare, mid-frequency and frequent terms are planted at known rates (`scripts/seed-bench.ts` documents them). "Rare term" matches one ticket in the organization, found only through its message body.
+- The first version of message search used a plain GIN index on `messages.search_vector` (migration 002). Its plans show it reading the postings of every tenant and filtering by organization afterwards (319 buffers to return 5 rows). Migration 005 replaces it with composite `btree_gin` indexes on `(org_id, search_vector)`; the last column is the same workload before that change, and rare-term search dropped from about 6 ms to about 2 ms at p50.
+- For scale, the old ticket-only search (no message bodies) ran at roughly 1 ms p50 for the same terms as raw SQL; searching message bodies is a deliberate trade of a few milliseconds for finding the words customers actually wrote.
+- The first inbox page, a deep keyset page and an exact email lookup are all 2 to 3 ms p50 here, with no sign of depth-related slowdown.
+- Raw results: [`reports/search-benchmark.json`](reports/search-benchmark.json), query plans: [`reports/search-benchmark-plans.txt`](reports/search-benchmark-plans.txt), and the pre-index run: [`reports/search-benchmark-before-composite-index.json`](reports/search-benchmark-before-composite-index.json). In the pre-index file the "Exact customer email" case ran against an email from another organization and returned no row; that was a harness bug fixed before the final run.
+
+## Security
+
+Details and threat model: [docs/security.md](docs/security.md).
+
+- **Rate limits.** Redis token buckets in one small library, atomic through a Lua script. Widget (per IP, per widget key, new sessions per key per hour), login (per IP, plus per-email lockout after repeated failures), sign-up, invitations, and inbound SMTP (per sender and per organization). HTTP returns `429` with `Retry-After`, SMTP returns `451`. The limiter fails open if Redis is down.
+- **Widget origin allow-list.** Owners can restrict which websites may use their widget; enforced on every widget request. See [docs/widget.md](docs/widget.md). The widget key is public by design; the list stops other sites from using it from a browser, not a determined script.
+- **Content Security Policy and headers.** CSP, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy, Permissions-Policy and HSTS in production. Honest caveat: scripts still allow `'unsafe-inline'` for Next.js bootstrap code.
+- **Tenant isolation.** `org_id` on every query, composite foreign keys, per-request role lookup, and a check that live typing events target a ticket of the sender's own organization. E2E tests cover cross-tenant access.
+- **Webhook verification.** Stripe signatures are verified and events are deduplicated.
+- **Email authenticity.** Inbound mail is checked for SPF, DKIM and DMARC with `mailauth`; the verdict is stored on the message and unauthenticated mail is flagged in the thread. Mail still creates a ticket.
+- **Dependencies.** `npm audit --omit=dev --audit-level=high` runs in CI.
+
 ## Decisions
 
-| Choice                                   | Reason                                                                                                                                                                                                                             |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth.js with database-backed memberships | Each request resolves the user's current role in the selected workspace. A role change takes effect without issuing a new account.                                                                                                 |
-| PostgreSQL and Drizzle                   | Composite foreign keys bind related rows to a company. Transactional writes keep messages, audit events and pending work consistent. Org-scoped queries restrict reads.                                                            |
-| Indexed keyset pagination                | A cursor contains the full update timestamp and ticket ID. Matching indexes let deep pages resume from that position. A full-text index supports keyword search and a separate index supports exact customer email.                |
-| BullMQ and a PostgreSQL outbox           | Sending email and requesting model output can be retried away from the web request. SMTP delivery is at least once. A crash after the mail provider accepts a message can cause a duplicate delivery.                              |
-| Redis pub/sub and WebSockets             | A live client receives a short-lived token for its workspace. Events prompt scoped HTTP refetches. The database remains the source of truth after a disconnect.                                                                    |
-| S3-compatible storage                    | Attachment bytes stay out of ticket rows. Authorized downloads stream through the application. Compose uses MinIO.                                                                                                                 |
-| Optional model integration               | With an OpenAI key, the worker sends ticket text to the configured model and validates its response. Without a key the demo uses deterministic categories, language detection and reply templates. The agent chooses what to send. |
-| Stripe test mode                         | A verified subscription webhook reconciles the organization's entitlement. Ticket creation and seat reservation check limits inside transactions under an organization lock.                                                       |
+| Choice                                       | Reason                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Auth.js with database-backed memberships     | Each request resolves the user's current role in the selected workspace, so a role change applies immediately.                       |
+| PostgreSQL and Drizzle                       | Composite foreign keys bind related rows to a company; transactional writes keep messages, audit events and pending work consistent. |
+| Keyset pagination                            | A cursor holds the full update timestamp and ticket id, so deep pages resume from an index position instead of scanning.             |
+| BullMQ plus a PostgreSQL outbox              | Sending email and calling a model happen away from the web request and can be retried. SMTP delivery is at least once.               |
+| Redis pub/sub and WebSockets                 | Live events prompt scoped refetches; the database stays the source of truth after a disconnect.                                      |
+| S3-compatible storage (SeaweedFS in Compose) | Attachment bytes stay out of ticket rows; downloads stream through the app after an authorization check.                             |
+| Heuristic-first triage                       | The product works and is testable without any API key; AI is an upgrade with a safe fallback.                                        |
+| Rate limits that fail open                   | A Redis outage should degrade protection, not the product.                                                                           |
+| Stripe test mode                             | A verified subscription webhook reconciles entitlement; limits are checked inside transactions under an organization lock.           |
 
-## Configuration and hosting
+## Configuration
 
-Use one Compose host or deploy the same image as three processes. The web process runs `npm start`, the worker runs `npm run worker` and the live service runs `npm run live`. Run `npm run db:migrate` once before starting them. Supply the same database URL, Redis URL and authentication secret to services using them.
+| Setting                                                                                                  | Purpose                                             |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `APP_URL`, `AUTH_URL`                                                                                    | Canonical external origin (https on a public host). |
+| `AUTH_SECRET`                                                                                            | Shared secret for web, worker and live processes.   |
+| `DATABASE_URL`, `REDIS_URL`                                                                              | Connection strings (Compose provides them).         |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`                      | Private S3-compatible bucket.                       |
+| `INBOUND_EMAIL_DOMAIN`, `SMTP_URL`, `MAIL_FROM`                                                          | Receiving domain, outbound relay, verified sender.  |
+| `AI_PROVIDER`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `AI_TIMEOUT_MS` | Optional AI triage (default `heuristic`).           |
+| `RATE_*`                                                                                                 | Tune rate limits; see `.env.example`.               |
+| `DEMO_LOGIN_ENABLED`                                                                                     | Set `false` on a real installation.                 |
 
-| Setting                                                                             | Purpose                                                                                                          |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`, `AUTH_URL`                                                               | Set both to the canonical external origin, including https on a public host.                                     |
-| `AUTH_SECRET`                                                                       | Shared secret used by web and worker processes. Generate it separately per installation.                         |
-| `DATABASE_URL`, `REDIS_URL`                                                         | Connection strings for split deployments. Compose provides these internally.                                     |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Private S3-compatible bucket and application credentials.                                                        |
-| `INBOUND_EMAIL_DOMAIN`, `SMTP_URL`, `MAIL_FROM`                                     | Set your receiving domain, outbound SMTP relay and verified sender.                                              |
-| `OPENAI_API_KEY`, `OPENAI_MODEL`                                                    | Enable model-backed categorization, urgency, language and draft generation.                                      |
-| `DEMO_LOGIN_ENABLED`                                                                | Set to false on a real installation. Initialize real installations with migrations alone and omit the demo seed. |
-
-**Single VM.** Use persistent volumes for PostgreSQL, Redis and object storage. Terminate public HTTPS at a reverse proxy forwarding to `127.0.0.1:3000`, including WebSocket upgrades on `/live`. Deliver incoming email from your inbound mail gateway to the private SMTP listener on port 2525. Default Compose bindings keep the database, objects, SMTP listener and Mailpit off public interfaces.
-
-**Container platforms and managed services.** Run the three processes separately, route `/live` to the WebSocket service, and direct other web traffic to Next.js. Substitute managed PostgreSQL, Redis and a private bucket through the environment. Enable an always-running worker and use an ingress that supports your mail gateway's TCP forwarding. On a serverless web platform host the worker and WebSocket process separately. The sample uses a local test mailbox. Public email requires domain routing and a verified relay.
+Deployment guide (VPS with Compose, Fly.io, Render): [docs/deploy.md](docs/deploy.md).
 
 ## Billing
 
-The Free plan allows 3 seats and 100 incoming tickets per UTC calendar month. Pro allows 25 seats and 10,000 tickets. Active invitations reserve seats. Configure a recurring Stripe test price, enable the test customer portal, and set `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID` and `STRIPE_WEBHOOK_SECRET`. For local webhook forwarding:
+Free allows 3 seats and 100 incoming tickets per UTC month; Pro allows 25 seats and 10,000. Active invitations reserve seats. Configure a recurring Stripe **test** price and set `STRIPE_SECRET_KEY`, `STRIPE_PRO_PRICE_ID`, `STRIPE_WEBHOOK_SECRET`. Local forwarding:
 
 ```sh
 stripe listen --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:3000/api/billing/webhook
 ```
 
-Use the endpoint signing secret printed by Stripe, then recreate the web service after updating its environment. Only workspace owners can start checkout and open the portal.
-
 ## Verification
 
-With Node 22 and the demo running, install dependencies in the checkout. The test users below belong in a disposable installation.
-
 ```sh
-npm install
-npm run typecheck
-docker compose exec -T -e RELAY_TEST_DATABASE=1 web npm test
+npm ci
+npm run typecheck && npm run lint && npm run format:check
+npm audit --omit=dev --audit-level=high
+docker compose exec -T -e RELAY_TEST_DATABASE=1 web npm test        # unit and database tests
 docker compose exec -T -e SEED_TEST_USERS=1 web npm run db:seed
-npx playwright install chromium
-npm run test:e2e
-docker compose exec -T -e SEED_TICKETS=100000 web npm run db:seed
-docker compose exec -T web npm run benchmark
+npx playwright install chromium && npm run test:e2e                  # full browser suite against Compose
+docker compose exec -T web npm run db:seed:bench && docker compose exec -T web npm run benchmark
 ```
 
-The PR workflow builds the app, starts Compose, exercises Chromium flows, and records query plans. Browser cases cover roles, isolation, two-agent updates, invites, widget replies, email threading, attachment round trips, and search pagination. Automated checks use the local triage provider and Mailpit. External Stripe checkout and a real model request require separate credentials.
+CI runs all of it on every push and pull request. Browser cases cover roles, tenant isolation, two-agent live updates, invitations, widget round trips from a separate origin, the origin allow-list, 429 responses, login lockout, email threading, attachments, search pagination and CSP cleanliness.
 
-A warm-cache run on PostgreSQL 17.5 via PGlite seeded **100,000 tickets and 100,000 messages** and repeated the seed without duplicating rows. The following figures are database execution times for that single run. Native PostgreSQL plans can be collected with the benchmark above.
+## What I'd do next
 
-| Operation                         | Database time |
-| --------------------------------- | ------------: |
-| First inbox page, 30 tickets      |      0.355 ms |
-| Page after row 75,001, 30 tickets |      0.141 ms |
-| Exact customer email, one match   |      0.041 ms |
-| Common keyword, 30 results        |      0.149 ms |
+- Nonce-based CSP so `'unsafe-inline'` can go.
+- Run the LLM eval with a real key, grow the set to a few hundred tickets with a second annotator, and improve the heuristic's urgency and language coverage.
+- ARC handling for forwarded mail, and DMARC aggregate reports.
+- Per-organization limits tied to plan tier, and visible rate-limit metrics.
+- Hosted real-stack demo (Fly.io or a VPS) with a read-only demo tenant.
+- Move search to a dedicated ranking (`ts_rank`) with highlights, and consider `pg_trgm` for typo tolerance.
 
-See [the recorded query plans](scripts/benchmark-sample.txt).
+## About this repository's history
+
+This project was developed privately and published as a single import, so the early history here does not reflect the actual development timeline.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
