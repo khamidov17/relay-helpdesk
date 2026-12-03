@@ -13,6 +13,25 @@ import {
 import { InboxError, isUuid, parseList, readUpdate } from './inbox-input'
 import { publishTicket } from '@/lib/live/publish'
 
+export type MailAuthView = {
+  authenticated: boolean
+  spf: string
+  dkim: string
+  dmarc: string
+} | null
+/**
+ * Matches tickets by subject/customer fields or by any message body. Written as a semi-join
+ * over two GIN-indexed branches so a rare term costs time proportional to its matches, not to
+ * the size of the organization.
+ */
+export function searchPredicate(orgId: string, q: string) {
+  const query = sql`websearch_to_tsquery('simple', ${q})`
+  return sql`${tickets.id} in (
+    select t.id from tickets t where t.org_id = ${orgId} and t.search_vector @@ ${query}
+    union
+    select m.ticket_id from messages m where m.org_id = ${orgId} and m.search_vector @@ ${query}
+  )`
+}
 type Actor = { orgId: string; userId: string }
 export async function listTickets(actor: Actor, params: URLSearchParams) {
   const { view, q, cursor } = parseList(params)
@@ -22,7 +41,7 @@ export async function listTickets(actor: Actor, params: URLSearchParams) {
   if (view === 'closed') conditions.push(eq(tickets.status, 'closed'))
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q))
     conditions.push(sql`lower(${tickets.customerEmail}) = ${q.toLowerCase()}`)
-  else if (q) conditions.push(sql`${tickets.searchVector} @@ websearch_to_tsquery('simple', ${q})`)
+  else if (q) conditions.push(searchPredicate(actor.orgId, q))
   if (cursor)
     conditions.push(
       sql`(${tickets.updatedAt}, ${tickets.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`,
@@ -90,6 +109,7 @@ export async function getTicket(actor: Actor, id: string) {
       authorType: messages.authorType,
       authorName: messages.authorName,
       createdAt: messages.createdAt,
+      authResult: messages.authResult,
     })
     .from(messages)
     .where(and(eq(messages.orgId, actor.orgId), eq(messages.ticketId, id)))
@@ -123,9 +143,11 @@ export async function getTicket(actor: Actor, id: string) {
     urgency: t.urgency,
     language: t.language,
     draft: t.draft,
+    triageSource: t.triageSource,
     thread: thread.map((m) => ({
       ...m,
       createdAt: m.createdAt.toISOString(),
+      authResult: m.authResult as MailAuthView,
       files: grouped.get(m.id) ?? [],
     })),
   }
