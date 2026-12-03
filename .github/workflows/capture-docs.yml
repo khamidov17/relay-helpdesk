@@ -1,0 +1,30 @@
+name: Capture README media
+# Manual: boots the Compose stack with the seeded demo data and records real screenshots and a GIF.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci
+      - run: sh scripts/setup.sh
+      - name: Add the demo owner
+        run: docker compose exec -T -e SEED_OWNER_PASSWORD=Relay-demo-2026! web npm run db:seed
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm run docs:capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readme-media
+          path: |
+            docs/screenshots/
+            docs/relay-tour.gif
+      - name: Service status on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail=60 web worker
