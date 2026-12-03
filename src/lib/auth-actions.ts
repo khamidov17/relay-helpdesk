@@ -182,15 +182,13 @@ export async function inviteAction(data: FormData) {
           expiresAt: new Date(Date.now() + 7 * 86400000),
         })
         .returning()
-      await tx
-        .insert(auditLogs)
-        .values({
-          orgId,
-          actorId: userId,
-          action: 'invitation.created',
-          targetId: inv.id,
-          details: { email, role },
-        })
+      await tx.insert(auditLogs).values({
+        orgId,
+        actorId: userId,
+        action: 'invitation.created',
+        targetId: inv.id,
+        details: { email, role },
+      })
     })
     .catch((err) => formError(err, '/team'))
   redirect('/team?created=' + token)
@@ -229,14 +227,12 @@ export async function acceptAction(data: FormData) {
         await assertSeatCapacity(tx, inv.orgId)
         await tx.insert(memberships).values({ orgId: inv.orgId, userId: user.id!, role: inv.role })
       }
-      await tx
-        .insert(auditLogs)
-        .values({
-          orgId: inv.orgId,
-          actorId: user.id!,
-          action: 'invitation.accepted',
-          targetId: inv.id,
-        })
+      await tx.insert(auditLogs).values({
+        orgId: inv.orgId,
+        actorId: user.id!,
+        action: 'invitation.accepted',
+        targetId: inv.id,
+      })
       return inv.orgId
     })
     .catch((err) => formError(err, path))
@@ -269,15 +265,13 @@ export async function roleAction(data: FormData) {
         .update(memberships)
         .set({ role })
         .where(and(eq(memberships.orgId, orgId), eq(memberships.userId, memberId)))
-      await tx
-        .insert(auditLogs)
-        .values({
-          orgId,
-          actorId: userId,
-          action: 'member.role_changed',
-          targetId: memberId,
-          details: { from: member.role, to: role },
-        })
+      await tx.insert(auditLogs).values({
+        orgId,
+        actorId: userId,
+        action: 'member.role_changed',
+        targetId: memberId,
+        details: { from: member.role, to: role },
+      })
     })
     .catch((err) => formError(err, '/team'))
   redirect('/team')
