@@ -9,6 +9,7 @@ import { s3Bucket, s3Client } from '@/lib/inbox-storage'
 import { addCustomerMessage, createTicket } from './records'
 import { inboundDomain, parseRecipient, replyAddress, verifyReply } from './mail'
 import { notify } from './notify'
+import type { MailAuth } from './mail-auth'
 
 export async function resolveRecipient(address: string) {
   const parsed = parseRecipient(address)
@@ -26,7 +27,7 @@ export async function resolveRecipient(address: string) {
     .where(eq(organizations.slug, parsed.slug))
   return org ? { orgId: org.id, ticket: null } : null
 }
-export async function receiveEmail(address: string, raw: Buffer) {
+export async function receiveEmail(address: string, raw: Buffer, auth?: MailAuth) {
   const target = await resolveRecipient(address)
   if (!target) throw new Error('Unknown recipient')
   const mail = await simpleParser(raw, { skipImageLinks: true, maxHtmlLengthToParse: 256000 })
@@ -62,7 +63,15 @@ export async function receiveEmail(address: string, raw: Buffer) {
     const body =
       mail.text?.trim().slice(0, 65535) ||
       (mail.attachments.length ? '(Attachment)' : '(Empty email)')
-    const message = await addCustomerMessage(tx, orgId, ticket.id, customer.name, body, externalId)
+    const message = await addCustomerMessage(
+      tx,
+      orgId,
+      ticket.id,
+      customer.name,
+      body,
+      externalId,
+      auth,
+    )
     for (const [i, file] of mail.attachments.entries()) {
       const objectKey = orgId + '/mail/' + externalId.slice(6) + '/' + i
       await s3Client().send(

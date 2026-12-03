@@ -3,6 +3,8 @@ import Redis from 'ioredis'
 import { WebSocket, WebSocketServer } from 'ws'
 import { readLiveToken } from './lib/live/token'
 import { liveChannel } from './lib/live/publish'
+import { createTicketGuard } from './lib/live/guard'
+import { sqlClient } from './db'
 
 const secret = process.env.AUTH_SECRET
 if (!secret) throw new Error('AUTH_SECRET required for live updates')
@@ -19,6 +21,10 @@ const server = createServer((req, res) => {
   res.writeHead(healthy ? 200 : 503).end(healthy ? 'ready' : 'starting')
 })
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false })
+const ticketBelongsToOrg = createTicketGuard(async (ticketId, orgId) => {
+  const rows = await sqlClient`select 1 from tickets where id = ${ticketId} and org_id = ${orgId}`
+  return rows.length > 0
+})
 const socketUsers = new WeakMap<WebSocket, string>()
 const rooms = new Map<string, Set<WebSocket>>()
 server.on('upgrade', (req, socket, head) => {
@@ -74,19 +80,18 @@ sockets.on('connection', (ws: WebSocket) => {
     )
       return
     recent = Date.now()
-    void publisher
-      .publish(
-        liveChannel,
-        JSON.stringify({
-          orgId: identity.orgId,
-          type: 'typing',
-          ticketId: input.ticketId,
-          active: input.active,
-          userId: identity.userId,
-          name: identity.name,
-        }),
-      )
-      .catch(() => {})
+    const { orgId, userId, name } = identity
+    const { ticketId, active } = input
+    // A member may only signal typing on tickets of their own organization.
+    void ticketBelongsToOrg(ticketId, orgId).then((allowed) => {
+      if (!allowed) return
+      return publisher
+        .publish(
+          liveChannel,
+          JSON.stringify({ orgId, type: 'typing', ticketId, active, userId, name }),
+        )
+        .catch(() => {})
+    })
   })
   ws.on('close', () => {
     clearTimeout(deadline)

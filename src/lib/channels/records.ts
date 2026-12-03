@@ -29,6 +29,7 @@ export async function addCustomerMessage(
   name: string,
   body: string,
   externalId?: string,
+  authResult?: unknown,
 ) {
   await tx
     .update(tickets)
@@ -36,7 +37,15 @@ export async function addCustomerMessage(
     .where(and(eq(tickets.orgId, orgId), eq(tickets.id, ticketId)))
   const [message] = await tx
     .insert(messages)
-    .values({ orgId, ticketId, authorName: name, authorType: 'customer', body, externalId })
+    .values({
+      orgId,
+      ticketId,
+      authorName: name,
+      authorType: 'customer',
+      body,
+      externalId,
+      authResult,
+    })
     .returning()
   await tx.insert(channelJobs).values({ orgId, ticketId, messageId: message.id, kind: 'triage' })
   return message
